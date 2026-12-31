@@ -1,0 +1,10 @@
+{
+  "page_mm": [297, 420],
+  "image": "poster.png",
+  "image_fit": "stretch",
+  "face_below": 3.2,
+  "texts": [
+    {"text": "{team}", "y": 0.885, "size": 64, "color": "#ffffff", "max_width": 0.84},
+    {"text": "{category} · {year}", "y": 0.93, "size": 28, "color": "#f4b942"}
+  ]
+}

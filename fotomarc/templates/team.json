@@ -1,0 +1,11 @@
+{
+  "page_mm": [420, 297],
+  "background": "#101418",
+  "slot": [0.03, 0.04, 0.94, 0.82],
+  "fit": "contain",
+  "texts": [
+    {"text": "{category}", "x": 0.03, "y": 0.94, "size": 24, "color": "#ffffff", "align": "left", "max_width": 0.26},
+    {"text": "{team}", "y": 0.94, "size": 32, "color": "#ffffff", "max_width": 0.4},
+    {"text": "{year}", "x": 0.97, "y": 0.94, "size": 24, "color": "#ffffff", "align": "right"}
+  ]
+}

@@ -1,0 +1,17 @@
+# Photos of people never belong here: only the drawn images listed below do.
+*.jpg
+*.jpeg
+*.png
+*.psd
+*.pdf
+!fotomarc/templates/*.png
+!docs/*.png
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
+out/
+demo/
+.pytest_cache/
+.ruff_cache/

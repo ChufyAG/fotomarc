@@ -1,0 +1,13 @@
+{
+  "page_mm": [297, 420],
+  "image": "card.png",
+  "image_fit": "stretch",
+  "background": "#2b4a6f",
+  "cutout": true,
+  "face_below": 2.6,
+  "texts": [
+    {"text": "{name}", "y": 0.75, "size": 56, "color": "#ffffff", "max_width": 0.66},
+    {"text": "{team}", "y": 0.8, "size": 28, "color": "#f4b942", "max_width": 0.6},
+    {"text": "{category}", "y": 0.835, "size": 20, "color": "#ffffff", "max_width": 0.5}
+  ]
+}

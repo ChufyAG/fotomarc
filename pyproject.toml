@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fotomarc"
+description = "Turn a folder of photos into print-ready posters, calendars and cards, with the face always in the frame"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "fotomarc/models/LICENSE-yunet.txt"]
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["opencv-python-headless>=4.8", "numpy>=1.24", "pillow>=10.1", "reportlab>=4"]
+
+[project.optional-dependencies]
+cutout = ["rembg[cpu]>=2.0.50"]
+dev = ["pytest>=8", "pypdf>=4", "ruff>=0.6"]
+
+[project.scripts]
+fotomarc = "fotomarc.cli:main"
+
+[tool.setuptools]
+packages = ["fotomarc"]
+
+[tool.setuptools.package-data]
+fotomarc = ["templates/*", "models/*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "fotomarc.__version__"}
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
