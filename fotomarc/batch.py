@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .compose import PdfWriter, compose, open_photo
-from .template import IMAGE_SUFFIXES, Template
+from .names import fields_for
+from .template import PHOTO_SUFFIXES, Template
 
 
 @dataclass
@@ -21,6 +22,12 @@ class Options:
     remove_background: Callable | None = None
     dpi: int = 300
     split: bool = False
+    look: str | None = None
+    every_face: bool = False  # one page for each person; find_face needs .all()
+    sheet: str | None = None  # several prints on a sheet, with cut marks
+    people: dict[str, dict[str, str]] = field(default_factory=dict)  # from names.read_names
+    tell: Callable[[int, int], None] | None = None  # done, total
+    stop: Callable[[], bool] = lambda: False
     workers: int = min(4, os.cpu_count() or 1)
 
 
@@ -41,7 +48,7 @@ def natural_key(path: Path):
 
 def find_photos(folder: Path) -> list[Path]:
     return sorted(
-        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES
+        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in PHOTO_SUFFIXES
          and not p.name.startswith(".")),
         key=natural_key,
     )  # fmt: skip
@@ -79,6 +86,7 @@ def run(
     A photo that fails is noted and the others go on.
     """
     result = Result()
+    done, total = 0, len(photos) * len(templates)
     title = safe_name(" - ".join(v for v in (fields.get("team"), fields.get("category")) if v))
     with ThreadPoolExecutor(options.workers) as pool:
         for template in templates:
@@ -87,27 +95,41 @@ def run(
             def job(photo: Path, template=template, layers=layers):
                 try:
                     own = {**fields, "name": re.sub(r"[_\s]+", " ", photo.stem).strip()}
-                    return photo, compose(
-                        template, open_photo(photo), own, options.find_face,
-                        options.remove_background, options.dpi, layers,
-                    ), None  # fmt: skip
+                    own.update(fields_for(options.people, photo))
+                    im = open_photo(photo)
+                    finders = [options.find_face]
+                    if options.every_face and template.fit == "face":
+                        faces = options.find_face.all(im.convert("RGB"))
+                        finders = [lambda _, face=face: face for face in faces] or finders
+                    return photo, [
+                        compose(template, im, own, find, options.remove_background, options.dpi, layers,
+                                options.look)
+                        for find in finders
+                    ], None  # fmt: skip
                 except Exception as exc:  # one bad photo must not stop the batch
                     return photo, None, f"{type(exc).__name__}: {exc}"
 
-            writer = None if options.split else PdfWriter(out / f"{title}_{template.name}.pdf", template)
-            for photo, page, error in _in_order(pool, job, photos, options.workers * 2):
+            writer = None if options.split else PdfWriter(
+                out / f"{title}_{template.name}.pdf", template, options.sheet
+            )
+            waiting = (p for p in photos if not options.stop())
+            for photo, pages, error in _in_order(pool, job, waiting, options.workers * 2):
+                done += 1
+                if options.tell:
+                    options.tell(done, total)
                 if error:
                     result.rows.append((photo.name, template.name, "failed", error))
                     continue
                 target = writer or PdfWriter(
-                    out / f"{prefix or safe_name(photo.stem)}_{template.name}.pdf", template
+                    out / f"{prefix or safe_name(photo.stem)}_{template.name}.pdf", template, options.sheet
                 )
-                target.add(page)
+                for page in pages:
+                    target.add(page)
                 if options.split:
                     result.pdfs.append(target.close())
-                state = "check" if page.notes else "ok"
-                result.rows.append((photo.name, template.name, state, "; ".join(page.notes)))
-            if writer and writer.close():
+                notes = list(dict.fromkeys(note for page in pages for note in page.notes))
+                result.rows.append((photo.name, template.name, "check" if notes else "ok", "; ".join(notes)))
+            if writer and not options.stop() and writer.close():
                 result.pdfs.append(writer.path)
     return result
 

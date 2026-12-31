@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -22,14 +23,22 @@ BUILTIN = Path(__file__).parent / "templates"
 A3 = (297.0, 420.0)
 FITS = ("face", "cover", "contain")
 IMAGE_FITS = ("contain", "cover", "stretch")
-FIELDS = ("team", "category", "year", "name")
+FIELDS = ("team", "category", "year", "name", "number", "position", "extra")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
+PHOTO_SUFFIXES = (*IMAGE_SUFFIXES, ".webp", ".tif", ".tiff", ".heic", ".heif")
 # A3 at 700 dpi: more than that is a mistake, and would fill the memory.
 MAX_TEMPLATE_PX = 12_000
 
 
 class TemplateError(ValueError):
     """The template cannot be used; the message says why."""
+
+
+class Layers(NamedTuple):
+    page: Image.Image  # without the photo
+    mask: Image.Image  # where the photo is seen
+    box: tuple[int, int, int, int]
+    over: Image.Image | None  # what is drawn over the photo
 
 
 @dataclass
@@ -62,6 +71,8 @@ class Template:
     page_mm: tuple[float, float] = A3
     image: Path | None = None
     image_fit: str = "contain"
+    mask: Path | None = None
+    overlay: Path | None = None
     background: str = "#ffffff"
     slot: tuple[float, float, float, float] | None = None
     fit: str = "face"
@@ -76,16 +87,24 @@ class Template:
 
     @cached_property
     def _source(self) -> Image.Image | None:
-        if self.image is None:
-            return None
-        with Image.open(self.image) as im:
-            im = ImageOps.exif_transpose(im)
-            if max(im.size) > MAX_TEMPLATE_PX:
-                raise TemplateError(f"{self.image.name} is too large: {im.size[0]}x{im.size[1]} px")
-            return im.convert("RGBA")
+        return self._open(self.image).convert("RGBA") if self.image else None
 
-    def layers(self, dpi: int) -> tuple[Image.Image, Image.Image, tuple[int, int, int, int]]:
-        """Return the page without the green, the mask of the photo area and its box."""
+    @staticmethod
+    def _open(path: Path) -> Image.Image:
+        with Image.open(path) as im:
+            if max(im.size) > MAX_TEMPLATE_PX:
+                raise TemplateError(f"{path.name} is too large: {im.size[0]}x{im.size[1]} px")
+            return ImageOps.exif_transpose(im)
+
+    def layers(self, dpi: int) -> Layers:
+        """Return the page without the green, the photo area and what goes over it."""
+        over = None
+        if self.overlay is not None:
+            over = self._open(self.overlay).convert("RGBA")
+            over = over.resize(self.page_px(dpi), Image.Resampling.LANCZOS)
+        return Layers(*self._page_and_area(dpi), over)
+
+    def _page_and_area(self, dpi: int):
         size = self.page_px(dpi)
         page = Image.new("RGB", size, self.background)
         if self._source is not None:
@@ -97,6 +116,12 @@ class Template:
             else:
                 art = ImageOps.contain(art, size, Image.Resampling.LANCZOS)
             page.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2), art)
+        if self.mask is not None:
+            mask = self._open(self.mask).convert("L").resize(size, Image.Resampling.LANCZOS)
+            box = mask.point(lambda v: 255 if v > 8 else 0).getbbox()
+            if box is None:
+                raise TemplateError(f"{self.mask.name} is all black: the photo goes where it is white")
+            return page, mask, box
         if self.slot is not None:
             x, y, w, h = self.slot
             box = (
@@ -151,6 +176,10 @@ def load(ref: str | Path) -> Template:
         path = BUILTIN / f"{ref}.json"
         if not path.exists():
             raise TemplateError(f"no template '{ref}'; the built-in ones are: {', '.join(builtin_names())}")
+    if path.suffix.lower() == ".psd":
+        from .psd import import_psd
+
+        return _from_json(import_psd(path, path.with_name(path.stem + "-template")))
     if path.suffix.lower() in IMAGE_SUFFIXES:
         side = path.with_suffix(".json")
         if side.exists():
@@ -159,7 +188,7 @@ def load(ref: str | Path) -> Template:
             portrait = im.height >= im.width
         return Template(path.stem, A3 if portrait else A3[::-1], image=path)
     if path.suffix.lower() != ".json":
-        raise TemplateError(f"{path.name}: a template must be a .json, .png or .jpg file")
+        raise TemplateError(f"{path.name}: a template must be a .json, .png, .jpg or .psd file")
     return _from_json(path)
 
 
@@ -167,10 +196,11 @@ def _from_json(path: Path) -> Template:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         data.setdefault("name", path.stem)
-        if data.get("image"):
-            data["image"] = path.parent / data["image"]
-            if not data["image"].is_file():
-                raise TemplateError(f"image not found: {data['image'].name}")
+        for key in ("image", "mask", "overlay"):
+            if data.get(key):
+                data[key] = path.parent / data[key]
+                if not data[key].is_file():
+                    raise TemplateError(f"{key} not found: {data[key].name}")
         data["texts"] = [Text(**t) for t in data.get("texts", [])]
         for text in data["texts"]:
             if text.font:
@@ -202,8 +232,8 @@ def _from_json(path: Path) -> Template:
         for colour in colours:
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
                 raise TemplateError(f'colours are written like "#1a2b3c", not "{colour}"')
-        if template.image is None and template.slot is None:
-            raise TemplateError('it needs an "image" with a green area or a "slot"')
+        if template.image is None and template.slot is None and template.mask is None:
+            raise TemplateError('it needs an "image" with a green area, a "slot" or a "mask"')
         return template
     except KeyError as exc:
         known = ", ".join(f"{{{name}}}" for name in FIELDS)

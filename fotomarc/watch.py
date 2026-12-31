@@ -7,6 +7,7 @@ an `instrucciones.json` / `batch.json` file that names the team.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from .template import Template
 
 BATCH_FILES = ("batch.json", "instrucciones.json")
 STATE = ".fotomarc-batch.json"
+TEAM_PHOTO = re.compile(r"(?i)(team|equipo|equip|grupo|group)([\W_\d]|$)")
 
 
 class Watcher:
@@ -29,10 +31,12 @@ class Watcher:
         options: Options,
         send_to_printer: Callable[[Path], None] | None = None,
         log: Callable[[str], None] = print,
+        team_templates: list[Template] | None = None,
     ):
         self.inbox, self.out, self.templates = inbox, out, templates
         self.fields, self.options, self.log = fields, options, log
         self.send_to_printer = send_to_printer
+        self.team_templates = team_templates or []  # for the photos called team*, equipo*...
         self._seen: dict[Path, tuple[int, int]] = {}
         self._told = False
         options.split = True
@@ -57,8 +61,8 @@ class Watcher:
             done += 1
         return done
 
-    def run_forever(self, every: float = 1.0) -> None:
-        while True:
+    def run_forever(self, every: float = 1.0, stop: Callable[[], bool] = lambda: False) -> None:
+        while not stop():
             self.scan()
             time.sleep(every)
 
@@ -111,7 +115,9 @@ class Watcher:
         prefix = f"P{number:03d}_{safe_name(photo.stem)}"
         self._seen.pop(photo, None)
         try:
-            result = run([photo], self.templates, fields, self.out / name, self.options, prefix)
+            is_team = self.team_templates and TEAM_PHOTO.match(photo.name)
+            templates = self.team_templates if is_team else self.templates
+            result = run([photo], templates, fields, self.out / name, self.options, prefix)
         except Exception as exc:  # the next photos must still be handled
             self._reject(photo, f"{type(exc).__name__}: {exc}")
             return

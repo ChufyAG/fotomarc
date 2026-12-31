@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fotomarc</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2312263a'/><rect x='8' y='6' width='16' height='20' rx='2' fill='%23f4b942'/></svg>">
+<style>
+:root{--ink:#17222e;--soft:#5b6875;--line:#d9dfe5;--bg:#f3f5f7;--card:#fff;--main:#1f6f8b;--on:#e3f0f4;--bad:#b3372b;--warn:#8a5a00;--good:#2c7a4b}
+@media (prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9dabb8;--line:#33414e;--bg:#131b23;--card:#1b2630;--main:#5bb3cf;--on:#20404d;--bad:#f0857a;--warn:#f0c060;--good:#7fce9e}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+header b{font-size:18px}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px}
+nav button[aria-current=page]{background:var(--on);font-weight:600}
+main{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,420px);gap:18px;align-items:start}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 10px}
+p{margin:6px 0}.soft{color:var(--soft);font-size:13px}.bad{color:var(--bad)}.warn{color:var(--warn)}.good{color:var(--good)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+button:hover{border-color:var(--main)}
+button.go{background:#1f6f8b;border-color:#1f6f8b;color:#fff;font-weight:600;padding:11px 20px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+input:not([type=checkbox]):not([type=color]),select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=color]{width:100%;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+label.f{display:block;font-size:13px;color:var(--soft)}label.f>*{margin-top:3px;font-size:15px;color:var(--ink)}
+label.c{display:flex;gap:8px;align-items:center;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row>label.f{flex:1 1 130px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;margin-bottom:12px}
+.drop.over{border-color:var(--main);background:var(--on)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.photos{max-height:290px;overflow:auto;padding:3px}
+.tile{display:block;width:100%;padding:6px;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.tile img{display:block;width:100%;height:112px;object-fit:contain;margin-bottom:5px;background:var(--bg);border-radius:5px}
+.tile[aria-pressed=true]{border-color:var(--main);background:var(--on);box-shadow:0 0 0 1px var(--main)}
+.photos .tile img{object-fit:cover;object-position:50% 20%}
+.view{position:sticky;top:12px}
+.view .sheet{position:relative;min-height:240px;display:grid;place-items:center;background:var(--bg);border-radius:8px;overflow:hidden}
+.view img{max-width:100%;max-height:68vh;display:block}
+progress{width:100%;height:12px;accent-color:#1f6f8b}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+a{color:var(--main)}
+.log{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;min-height:80px;max-height:300px;overflow:auto}
+#say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#17222e;color:#fff;padding:12px 18px;border-radius:10px;max-width:90vw;z-index:9}
+#say:empty{display:none}
+.text{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}.text.now{border-color:var(--main)}
+[hidden]{display:none!important}
+@media (max-width:760px){header{justify-content:space-between}nav{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}main{padding:14px 12px 50px}.view{position:static}}
+</style>
+<header><b>fotomarc</b><nav id="nav"></nav><select id="lang" style="width:auto" aria-label="Language"><option value="en">English<option value="es">Español<option value="ca">Català</select></header>
+<main id="main"></main>
+<div id="say" role="status" aria-live="polite"></div>
+<script>
+const KEY = new URLSearchParams(location.search).get("key")
+const WORDS = {
+es: {"Photos to PDF":"Fotos a PDF","Collage":"Collage","Check photos":"Revisar fotos","Live":"En directo","Templates":"Plantillas","Files":"Archivos",
+"1. Photos":"1. Fotos","2. Templates":"2. Plantillas","3. Details":"3. Datos","Drop photos here":"Arrastra aquí las fotos","or":"o","Choose photos":"Elegir fotos","Choose a folder":"Elegir una carpeta",
+"Group (team, class...)":"Grupo (equipo, clase...)","New group":"Grupo nuevo","Name of the new group":"Nombre del grupo nuevo","photos":"fotos","Choose none to use all of them.":"Si no eliges ninguna, se usan todas.","chosen":"elegidas",
+"Names from a spreadsheet":"Nombres desde una hoja de cálculo","Save it as CSV with a “photo” column and any of: name, number, position, team, category, extra.":"Guárdala como CSV con una columna «foto» y las que quieras de: nombre, dorsal, posición, equipo, categoría, extra.","Names loaded":"Nombres cargados",
+"Remove group":"Quitar grupo","Remove template":"Quitar plantilla","Moved to the folder “removed”":"Movido a la carpeta «removed»",
+"Team":"Equipo","Category":"Categoría","Year":"Año","Light and colour":"Luz y color","none":"Sin cambios","auto":"Automático","sport":"Deportivo","soft":"Suave","bw":"Blanco y negro","warm":"Cálido",
+"Print sheet":"Hoja de impresión","One print per page":"Una copia por página","several, with cut marks":"varias, con marcas de corte","Also save as images":"Guardar también como imagen","No":"No","Resolution":"Resolución",
+"One page for each person in a photo":"Una página por cada persona de la foto","One PDF for each photo":"Un PDF por cada foto","Make PDFs":"Crear los PDF","Preview":"Vista previa","Choose a template to see it here.":"Elige una plantilla para verla aquí.",
+"Working":"Trabajando","of":"de","Cancel":"Cancelar","Done":"Hecho","Cancelled":"Cancelado","Failed":"Ha fallado","Look at these photos":"Mira estas fotos","Photo":"Foto","Template":"Plantilla","Note":"Nota","Open":"Abrir","Open the folder":"Abrir la carpeta",
+"Print":"Imprimir","Printer":"Impresora","No printers found":"No se han encontrado impresoras","Do not print":"No imprimir","Print this file on":"¿Imprimir este archivo en","Sent to the printer":"Enviado a la impresora",
+"Title":"Título","Columns":"Columnas","Automatic":"Automático","Page":"Página","Background":"Fondo","Upright page":"Página vertical","Write the name of each photo":"Escribir el nombre de cada foto","Make collage":"Crear el collage",
+"Finds photos that are blurred, dark, too bright, small or without a face.":"Busca fotos borrosas, oscuras, muy claras, pequeñas o sin ninguna cara.","It is a help: look at the photo before throwing it away.":"Es una ayuda: mira la foto antes de descartarla.","Check them":"Revisarlas","photos look right":"fotos están bien","Size":"Tamaño","Faces":"Caras","Prints well up to (cm)":"Se imprime bien hasta (cm)","Remarks":"Avisos",
+"Photos become PDFs as they arrive in the folder “inbox”.":"Las fotos se convierten en PDF según llegan a la carpeta «inbox».","They can also be in subfolders called “Team - Category”.":"También pueden ir en subcarpetas llamadas «Equipo - Categoría».","Team photo (files called team..., equipo...)":"Foto de equipo (archivos que empiezan por team, equipo...)","None":"Ninguna","Start":"Empezar","Stop":"Parar","Waiting for photos":"Esperando fotos",
+"Every PDF will be printed as soon as it is made. Go on?":"Cada PDF se imprimirá en cuanto se haga. ¿Seguimos?",
+"Add a template":"Añadir una plantilla","A picture with the photo area in pure green (#00ff00), or a Photoshop file with a layer called “photo”.":"Una imagen con el hueco de la foto en verde puro (#00ff00), o un archivo de Photoshop con una capa llamada «foto».","Choose files":"Elegir archivos","Yours":"Las tuyas","Included":"Incluidas","Edit":"Editar","Copy and edit":"Copiar y editar","Name":"Nombre",
+"Width (cm)":"Ancho (cm)","Height (cm)":"Alto (cm)","Photo":"Foto","Around the face":"Alrededor de la cara","Fill the area":"Llenar el hueco","Whole photo":"Foto entera","Space above the face":"Espacio sobre la cara","Space below the face":"Espacio bajo la cara","Remove the background":"Quitar el fondo","Texts":"Textos","Add a text":"Añadir un texto","Click the preview to place the text marked in blue.":"Pulsa en la vista previa para colocar el texto marcado en azul.","Text":"Texto","Colour":"Color","Outline":"Borde","Align":"Alineación","left":"Izquierda","center":"Centro","right":"Derecha","Remove":"Quitar","Save template":"Guardar plantilla","Saved":"Guardada","Back":"Volver","Add":"Insertar","name":"nombre","team":"equipo","category":"categoría","year":"año","number":"dorsal","position":"posición","extra":"extra",
+"There is nothing yet.":"Todavía no hay nada.","removes the background":"quita el fondo","Choose the photos first":"Elige primero las fotos","fotomarc is closed. Open it again.":"fotomarc está cerrado. Vuelve a abrirlo.","Added":"Añadidas","Adding":"Añadiendo"},
+ca: {"Photos to PDF":"Fotos a PDF","Collage":"Collage","Check photos":"Revisar fotos","Live":"En directe","Templates":"Plantilles","Files":"Fitxers",
+"1. Photos":"1. Fotos","2. Templates":"2. Plantilles","3. Details":"3. Dades","Drop photos here":"Arrossega aquí les fotos","or":"o","Choose photos":"Tria fotos","Choose a folder":"Tria una carpeta",
+"Group (team, class...)":"Grup (equip, classe...)","New group":"Grup nou","Name of the new group":"Nom del grup nou","photos":"fotos","Choose none to use all of them.":"Si no en tries cap, s'usen totes.","chosen":"triades",
+"Names from a spreadsheet":"Noms des d'un full de càlcul","Save it as CSV with a “photo” column and any of: name, number, position, team, category, extra.":"Desa'l com a CSV amb una columna «foto» i les que vulguis de: nom, dorsal, posició, equip, categoria, extra.","Names loaded":"Noms carregats",
+"Remove group":"Treu el grup","Remove template":"Treu la plantilla","Moved to the folder “removed”":"Mogut a la carpeta «removed»",
+"Team":"Equip","Category":"Categoria","Year":"Any","Light and colour":"Llum i color","none":"Sense canvis","auto":"Automàtic","sport":"Esportiu","soft":"Suau","bw":"Blanc i negre","warm":"Càlid",
+"Print sheet":"Full d'impressió","One print per page":"Una còpia per pàgina","several, with cut marks":"diverses, amb marques de tall","Also save as images":"Desa també com a imatge","No":"No","Resolution":"Resolució",
+"One page for each person in a photo":"Una pàgina per cada persona de la foto","One PDF for each photo":"Un PDF per cada foto","Make PDFs":"Crea els PDF","Preview":"Vista prèvia","Choose a template to see it here.":"Tria una plantilla per veure-la aquí.",
+"Working":"Treballant","of":"de","Cancel":"Cancel·la","Done":"Fet","Cancelled":"Cancel·lat","Failed":"Ha fallat","Look at these photos":"Mira aquestes fotos","Photo":"Foto","Template":"Plantilla","Note":"Nota","Open":"Obre","Open the folder":"Obre la carpeta",
+"Print":"Imprimeix","Printer":"Impressora","No printers found":"No s'han trobat impressores","Do not print":"No imprimeixis","Print this file on":"Vols imprimir aquest fitxer a","Sent to the printer":"Enviat a la impressora",
+"Title":"Títol","Columns":"Columnes","Automatic":"Automàtic","Page":"Pàgina","Background":"Fons","Upright page":"Pàgina vertical","Write the name of each photo":"Escriu el nom de cada foto","Make collage":"Crea el collage",
+"Finds photos that are blurred, dark, too bright, small or without a face.":"Busca fotos borroses, fosques, massa clares, petites o sense cap cara.","It is a help: look at the photo before throwing it away.":"És una ajuda: mira la foto abans de descartar-la.","Check them":"Revisa-les","photos look right":"fotos estan bé","Size":"Mida","Faces":"Cares","Prints well up to (cm)":"S'imprimeix bé fins a (cm)","Remarks":"Avisos",
+"Photos become PDFs as they arrive in the folder “inbox”.":"Les fotos es converteixen en PDF a mesura que arriben a la carpeta «inbox».","They can also be in subfolders called “Team - Category”.":"També poden anar en subcarpetes amb el nom «Equip - Categoria».","Team photo (files called team..., equipo...)":"Foto d'equip (fitxers que comencen per team, equip...)","None":"Cap","Start":"Comença","Stop":"Atura","Waiting for photos":"Esperant fotos",
+"Every PDF will be printed as soon as it is made. Go on?":"Cada PDF s'imprimirà tan bon punt es faci. Continuem?",
+"Add a template":"Afegeix una plantilla","A picture with the photo area in pure green (#00ff00), or a Photoshop file with a layer called “photo”.":"Una imatge amb el forat de la foto en verd pur (#00ff00), o un fitxer de Photoshop amb una capa que es digui «foto».","Choose files":"Tria fitxers","Yours":"Les teves","Included":"Incloses","Edit":"Edita","Copy and edit":"Copia i edita","Name":"Nom",
+"Width (cm)":"Amplada (cm)","Height (cm)":"Alçada (cm)","Around the face":"Al voltant de la cara","Fill the area":"Omple el forat","Whole photo":"Foto sencera","Space above the face":"Espai sobre la cara","Space below the face":"Espai sota la cara","Remove the background":"Treu el fons","Texts":"Textos","Add a text":"Afegeix un text","Click the preview to place the text marked in blue.":"Clica a la vista prèvia per col·locar el text marcat en blau.","Text":"Text","Colour":"Color","Outline":"Vora","Align":"Alineació","left":"Esquerra","center":"Centre","right":"Dreta","Remove":"Treu","Save template":"Desa la plantilla","Saved":"Desada","Back":"Torna","Add":"Insereix","name":"nom","team":"equip","category":"categoria","year":"any","number":"dorsal","position":"posició","extra":"extra",
+"There is nothing yet.":"Encara no hi ha res.","removes the background":"treu el fons","Choose the photos first":"Tria primer les fotos","fotomarc is closed. Open it again.":"fotomarc està tancat. Torna'l a obrir.","Added":"Afegides","Adding":"Afegint"}}
+// What the program says, for the languages above.
+const SAID = {
+es: [["no face found, check the crop","no se ha encontrado la cara, mira el recorte"],["no face found","no se ha encontrado la cara"],["low resolution:","poca resolución:"],["may be blurred","puede estar borrosa"],["too bright","muy clara"],["small: under 20 x 30 cm","pequeña: menos de 20 x 30 cm"],["dark","oscura"],["there are no photos in this group","no hay fotos en este grupo"],["choose the photos first","elige primero las fotos"],["choose a template","elige una plantilla"],["choose a printer","elige una impresora"],["the year has four digits","el año tiene cuatro cifras"],["something is still being made: wait or cancel it","todavía se está haciendo algo: espera o cancélalo"],["cannot be opened","no se puede abrir"],["is not a photo","no es una foto"],["has no layer called \"photo\". Its layers:","no tiene ninguna capa llamada «foto». Sus capas:"],["has no pure green (#00ff00) area for the photo; draw one or set \"slot\" in its JSON file","no tiene ninguna zona de verde puro (#00ff00) para la foto"],["this template removes the background: install it with","esta plantilla quita el fondo; para eso instala"],["does not fit in a sheet of","no cabe en una hoja de"],["waiting for batch.json or a team folder","falta el equipo: escríbelo o usa una carpeta con su nombre"],["batch:","grupo:"],["not printed:","sin imprimir:"],["failed:","ha fallado:"],["needs a column called","necesita una columna llamada"],["is the name of a built-in template: use another one","es el nombre de una plantilla incluida: usa otro"]],
+ca: [["no face found, check the crop","no s'ha trobat la cara, mira el retall"],["no face found","no s'ha trobat la cara"],["low resolution:","poca resolució:"],["may be blurred","pot estar borrosa"],["too bright","massa clara"],["small: under 20 x 30 cm","petita: menys de 20 x 30 cm"],["dark","fosca"],["there are no photos in this group","no hi ha fotos en aquest grup"],["choose the photos first","tria primer les fotos"],["choose a template","tria una plantilla"],["choose a printer","tria una impressora"],["the year has four digits","l'any té quatre xifres"],["something is still being made: wait or cancel it","encara s'està fent una cosa: espera o cancel·la-la"],["cannot be opened","no es pot obrir"],["is not a photo","no és una foto"],["has no layer called \"photo\". Its layers:","no té cap capa que es digui «foto». Les seves capes:"],["has no pure green (#00ff00) area for the photo; draw one or set \"slot\" in its JSON file","no té cap zona de verd pur (#00ff00) per a la foto"],["this template removes the background: install it with","aquesta plantilla treu el fons; per a això instal·la"],["does not fit in a sheet of","no cap en un full de"],["waiting for batch.json or a team folder","falta l'equip: escriu-lo o fes servir una carpeta amb el seu nom"],["batch:","grup:"],["not printed:","sense imprimir:"],["failed:","ha fallat:"],["needs a column called","necessita una columna que es digui"],["is the name of a built-in template: use another one","és el nom d'una plantilla inclosa: fes-ne servir un altre"]]}
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}}
+let lang = store.get("lang") || (navigator.languages||["en"]).map(l=>l.slice(0,2)).find(l=>["en","es","ca"].includes(l)) || "en"
+const t = s => WORDS[lang]?.[s] ?? s
+const said = s => (SAID[lang]||[]).reduce((a,[en,own])=>a.replaceAll(en,own), String(s))
+const $ = id => document.getElementById(id)
+function h(tag, props={}, ...kids){
+  const [name,...cls] = tag.split("."); const e = document.createElement(name); if(cls.length) e.className = cls.join(" ")
+  for(const [k,v] of Object.entries(props)){ if(k.startsWith("on")) e.addEventListener(k.slice(2),v); else if(k in e && k!=="list") e[k]=v; else if(v!=null) e.setAttribute(k,v) }
+  e.append(...kids.flat().filter(k=>k!=null&&k!==false)); return e }
+let quiet; function say(text){ $("say").textContent = said(text); clearTimeout(quiet); quiet = setTimeout(()=>$("say").textContent="", 6000) }
+async function api(path, body, raw){
+  let r; try { r = await fetch(path, body===undefined ? {headers:{"X-Key":KEY}} : {method:"POST",headers:{"X-Key":KEY},body: raw?body:JSON.stringify(body)}) }
+  catch { throw Error(t("fotomarc is closed. Open it again.")) }
+  if(!r.ok) throw Error((await r.json()).error); return r.headers.get("Content-Type").startsWith("image/") ? r.blob() : r.json() }
+const tried = f => async (...a) => { try { return await f(...a) } catch(e){ say(e.message) } }
+const link = p => `/file?path=${encodeURIComponent(p)}&key=${encodeURIComponent(KEY)}`
+
+let S, tab = "make", printers = []
+const now = {set:"", photos:new Set(), list:[], templates:new Set(), fields:{team:"",category:"",year:String(new Date().getFullYear()+(new Date().getMonth()>8?1:0))}, look:"none", sheet:"", images:"", dpi:300, every_face:false, split:false,
+  title:"", columns:"", size:"a3", portrait:false, names:false, background:"#ffffff", team_template:"", printer:""}
+const thumbs = {}  // template previews already drawn
+const TABS = {make:["Photos to PDF",viewMake], collage:["Collage",viewCollage], review:["Check photos",viewReview], live:["Live",viewLive], templates:["Templates",viewTemplates], files:["Files",viewFiles]}
+
+async function refresh(){ S = await api("/api/state"); if(!S.sets.some(s=>s.name===now.set)) now.set = S.sets[0]?.name || ""; for(const r of now.templates) if(!S.templates.some(x=>x.ref===r&&!x.error)) now.templates.delete(r); await photos() }
+async function photos(){ now.list = now.set ? await api("/api/photos?set="+encodeURIComponent(now.set)) : []; for(const p of now.photos) if(!now.list.includes(p)) now.photos.delete(p) }
+function draw(){
+  document.documentElement.lang = lang
+  $("nav").replaceChildren(...Object.entries(TABS).map(([k,[name]])=>h("button",{onclick:()=>go(k),"aria-current":k===tab?"page":null},t(name))))
+  $("main").replaceChildren(...[TABS[tab][1]()].flat()); job() }
+const go = tried(async k => { tab = k; editing = null; await refresh(); draw(); if(k==="live"||k==="files") { printers = await api("/api/printers"); draw() } })
+
+// --- shared pieces
+const field = (label, input) => h("label.f",{},t(label),input)
+const pick = (value, options, onchange) => { const s = h("select",{onchange:e=>onchange(e.target.value)}, options.map(([v,text])=>h("option",{value:v},text))); s.value = value; return s }
+const tick = (label, key, after) => h("label.c",{},h("input",{type:"checkbox",checked:now[key],onchange:e=>{now[key]=e.target.checked;after?.()}}),t(label))
+const looks = after => field("Light and colour", pick(now.look, S.looks.map(l=>[l,t(l)]), v=>{now.look=v;after?.()}))
+const write = (key, after, type="text") => h("input",{type,value:now.fields[key],oninput:e=>{now.fields[key]=e.target.value;after?.()}})
+
+const upload = async (files, group) => {
+  let last, n = 0
+  for(const f of files){ say(`${t("Adding")} ${++n} ${t("of")} ${files.length}`); last = await api(`/api/upload?set=${encodeURIComponent(group)}&name=${encodeURIComponent(f.name)}`, f, true) }
+  if(last){ now.set = last.set; now.photos.clear(); await refresh(); draw(); say(`${t("Added")}: ${n}`) } }
+const usable = f => /\.(jpe?g|png|webp|tiff?|hei[cf])$/i.test(f.name) && !f.name.startsWith(".")
+function askGroup(files){ // photos of a folder take its name
+  const folder = files[0]?.webkitRelativePath?.split("/")[0]
+  return folder || $("newgroup")?.value.trim() || now.set || "photos" }
+function photoBox(){
+  const add = tried(async files => { files = [...files].filter(usable); if(files.length) await upload(files, askGroup(files)) })
+  const one = h("input",{type:"file",multiple:true,accept:"image/*,.heic,.heif",hidden:true,onchange:e=>add(e.target.files)})
+  const dir = h("input",{type:"file",webkitdirectory:true,hidden:true,onchange:e=>add(e.target.files)})
+  const csv = h("input",{type:"file",accept:".csv",hidden:true,onchange:tried(async e=>{ await upload([...e.target.files], now.set) })})
+  const zone = h("div.drop",{ondragover:e=>{e.preventDefault();zone.classList.add("over")},ondragleave:()=>zone.classList.remove("over"),ondrop:e=>{e.preventDefault();zone.classList.remove("over");add(e.dataTransfer.files)}},
+    h("p",{},t("Drop photos here")," ",t("or")," "), h("button",{onclick:()=>one.click()},t("Choose photos"))," ",h("button",{onclick:()=>dir.click()},t("Choose a folder")),one,dir)
+  const group = S.sets.find(s=>s.name===now.set)
+  return h("section",{},h("h2",{},t("1. Photos")),zone,
+    h("div.row",{}, S.sets.length ? field("Group (team, class...)", pick(now.set, S.sets.map(s=>[s.name,`${s.name} (${s.count})`]), tried(async v=>{now.set=v;now.photos.clear();await photos();draw()}))) : null,
+      field("Name of the new group", h("input",{id:"newgroup",placeholder:t("New group")}))),
+    now.list.length ? [h("p.soft",{},`${now.list.length} ${t("photos")}. `, now.photos.size?`${now.photos.size} ${t("chosen")}.`:t("Choose none to use all of them.")),
+      h("div.grid.photos",{}, now.list.map(p=>h("button.tile",{"aria-pressed":now.photos.has(p),onclick:e=>{now.photos.has(p)?now.photos.delete(p):now.photos.add(p);e.currentTarget.setAttribute("aria-pressed",now.photos.has(p));shown=p;look()}},
+        h("img",{loading:"lazy",alt:"",src:`/api/thumb?set=${encodeURIComponent(now.set)}&name=${encodeURIComponent(p)}&key=${encodeURIComponent(KEY)}`}),p)))] : null,
+    group ? h("p",{},h("button",{onclick:()=>csv.click()},t("Names from a spreadsheet")),csv," ",h("button",{onclick:tried(async()=>{await api("/api/delete",{set:now.set});await refresh();draw();say(t("Moved to the folder “removed”"))})},t("Remove group")),
+      group.names?h("span.good",{}," ✓ ",t("Names loaded")):null, h("br"),h("span.soft",{},t("Save it as CSV with a “photo” column and any of: name, number, position, team, category, extra."))) : null) }
+
+async function thumb(img, x){ try { thumbs[x.ref] ??= URL.createObjectURL(await api("/api/preview",{template:x.ref,language:lang})); img.src = thumbs[x.ref] } catch(e){ img.alt = said(e.message) } }
+function templateBox(chosen, onpick){
+  return h("div.grid",{}, S.templates.filter(x=>!x.error).map(x=>{ const img = h("img",{alt:""}); thumb(img,x)
+    return h("button.tile",{"aria-pressed":chosen.has(x.ref),onclick:e=>onpick(x,e.currentTarget)},img,x.name,h("br"),h("span.soft",{},`${x.page[0]} × ${x.page[1]} cm`,x.cutout?h("br"):null,x.cutout?t("removes the background"):null)) })) }
+const choose = (x, tile) => { now.templates.has(x.ref)?now.templates.delete(x.ref):now.templates.add(x.ref); tile.setAttribute("aria-pressed",now.templates.has(x.ref)); if(now.templates.has(x.ref)) model = x.ref; look() }
+
+let shown, model, turn = 0, later
+function look(){ clearTimeout(later); later = setTimeout(async()=>{ // the preview, once the typing stops
+  const box = $("sheet"); if(!box) return
+  const ref = now.templates.has(model) ? model : [...now.templates][0]
+  if(!ref){ box.replaceChildren(h("p.soft",{},t("Choose a template to see it here."))); return }
+  const mine = ++turn
+  try { const blob = await api("/api/preview",{template:ref,set:now.set,photo:now.list.includes(shown)?shown:[...now.photos][0],fields:{...now.fields,team:now.fields.team||now.set},look:now.look,language:lang})
+    if(mine===turn && $("sheet")) $("sheet").replaceChildren(h("img",{alt:t("Preview"),src:URL.createObjectURL(blob)})) }
+  catch(e){ if(mine===turn) box.replaceChildren(h("p.bad",{},said(e.message))) } },350) }
+
+const send = (kind, data) => tried(async()=>{ if(!now.set) throw Error(t("Choose the photos first")); S.job = await api("/api/"+kind,{set:now.set,photos:[...now.photos],look:now.look,language:lang,...data()}); job(); follow() })
+let polling
+async function follow(){ if(polling) return; polling = true
+  try { for(;;){ await new Promise(r=>setTimeout(r,500)); S = await api("/api/state"); job(); const log = $("log"); if(log){ const text = S.watch_log.map(said).join("\n") || (S.watching?t("Waiting for photos"):""); if(log.textContent!==text) log.textContent = text }
+      if(S.job.state!=="working" && !S.watching) break } }
+  catch(e){ say(e.message) } finally { polling = false } }
+const fileRow = p => h("p",{},h("a",{href:link(p),target:"_blank",rel:"noopener"},p))
+function job(){ const box = $("job"); if(!box) return; const j = S.job
+  if(j.state==="idle" || (j.kind && j.kind!==tab)){ box.replaceChildren(); return }
+  if(j.state==="working"){ box.replaceChildren(h("section",{},h("p",{},`${t("Working")}: ${j.done} ${t("of")} ${j.total||"…"}`),h("progress",{max:j.total||1,value:j.done}),h("p",{},h("button",{onclick:()=>api("/api/cancel",{})},t("Cancel"))))); return }
+  const notes = (j.rows||[]).filter(r=>r[2]!=="ok")
+  box.replaceChildren(h("section",{},h("h2",{},h("span",{className:j.state==="done"?"good":"bad"},t({done:"Done",cancelled:"Cancelled",failed:"Failed"}[j.state]))), j.error?h("p.bad",{},said(j.error)):null,
+    j.review ? reviewTable(j.review) : null,
+    notes.length ? [h("p.warn",{},t("Look at these photos")),h("div.scroll",{},h("table",{},h("tr",{},h("th",{},t("Photo")),h("th",{},t("Template")),h("th",{},t("Note"))),notes.map(r=>h("tr",{},h("td",{},r[0]),h("td",{},r[1]),h("td",{className:r[2]==="failed"?"bad":""},said(r[3]))))))] : null,
+    (j.files||[]).slice(0,30).map(fileRow), j.files?.length ? h("button",{onclick:openFolder("out")},t("Open the folder")) : null)) }
+const openFolder = which => tried(()=>api("/api/open",{which}))
+const reviewTable = rows => [h("p",{},`${rows.filter(r=>!r.remarks).length} ${t("of")} ${rows.length} ${t("photos look right")}`),h("div.scroll",{},h("table",{},h("tr",{},["Photo","Size","Faces","Prints well up to (cm)","Remarks"].map(x=>h("th",{},t(x)))),
+  [...rows].sort((a,b)=>!!b.remarks-!!a.remarks).map(r=>h("tr",{},h("td",{},r.photo),h("td",{},`${r.width} × ${r.height}`),h("td",{},r.faces),h("td",{},r.largest_print_cm.replace("x"," × ")),h("td",{className:r.remarks?"warn":"good"},r.remarks?said(r.remarks):"✓")))))]
+
+// --- the tabs
+function viewMake(){ setTimeout(look)
+  return h("div.two",{},h("div",{},photoBox(),h("section",{},h("h2",{},t("2. Templates")),templateBox(now.templates,choose)),
+    h("section",{},h("h2",{},t("3. Details")),h("div.row",{},field("Team",write("team",look)),field("Category",write("category",look)),field("Year",write("year",look))),
+      h("div.row",{},looks(look),field("Print sheet",pick(now.sheet,[["",t("One print per page")],...S.sheets.map(s=>[s,`${s.toUpperCase()}: ${t("several, with cut marks")}`])],v=>now.sheet=v)),
+        field("Also save as images",pick(now.images,[["",t("No")],["jpg","JPG"],["png","PNG"]],v=>now.images=v)),field("Resolution",pick(now.dpi,[[150,"150"],[300,"300"],[600,"600"]],v=>now.dpi=+v))),
+      tick("One page for each person in a photo","every_face"),tick("One PDF for each photo","split"),
+      h("button.go",{onclick:send("make",()=>({templates:[...now.templates],fields:now.fields,sheet:now.sheet,images:now.images,dpi:now.dpi,every_face:now.every_face,split:now.split}))},t("Make PDFs"))),
+    h("div",{id:"job"})),
+    h("section.view",{},h("h2",{},t("Preview")),h("div.sheet",{id:"sheet"}))) }
+function viewCollage(){ return [photoBox(),h("section",{},h("h2",{},t("Collage")),
+  h("div.row",{},field("Title",h("input",{value:now.title,oninput:e=>now.title=e.target.value})),field("Columns",h("input",{type:"number",min:1,max:30,placeholder:t("Automatic"),value:now.columns,oninput:e=>now.columns=e.target.value})),
+    field("Page",pick(now.size,S.sheets.map(s=>[s,s.toUpperCase()]),v=>now.size=v)),field("Background",h("input",{type:"color",value:now.background,oninput:e=>now.background=e.target.value})),looks()),
+  tick("Upright page","portrait"),tick("Write the name of each photo","names"),
+  h("button.go",{onclick:send("collage",()=>({title:now.title,columns:now.columns,size:now.size,portrait:now.portrait,names:now.names,background:now.background}))},t("Make collage"))),h("div",{id:"job"})] }
+function viewReview(){ return [photoBox(),h("section",{},h("h2",{},t("Check photos")),h("p",{},t("Finds photos that are blurred, dark, too bright, small or without a face.")),h("p.soft",{},t("It is a help: look at the photo before throwing it away.")),
+  h("button.go",{onclick:send("review",()=>({}))},t("Check them"))),h("div",{id:"job"})] }
+function viewLive(){ if(S.watching) follow()
+  const start = tried(async()=>{ if(now.printer && !confirm(t("Every PDF will be printed as soon as it is made. Go on?"))) return
+    await api("/api/watch",{templates:[...now.templates],fields:now.fields,look:now.look,language:lang,team_template:now.team_template,printer:now.printer}); await refresh(); draw(); follow() })
+  return [h("section",{},h("h2",{},t("Live")),h("p",{},t("Photos become PDFs as they arrive in the folder “inbox”.")),h("p.soft",{},S.folder+"/inbox"),h("p.soft",{},t("They can also be in subfolders called “Team - Category”.")),h("button",{onclick:openFolder("inbox")},t("Open the folder"))),
+    S.watching ? null : h("section",{},h("h2",{},t("Templates")),templateBox(now.templates,choose)),
+    h("section",{}, S.watching ? null : [h("div.row",{},field("Team",write("team")),field("Category",write("category")),field("Year",write("year")),looks(),
+        field("Team photo (files called team..., equipo...)",pick(now.team_template,[["",t("None")],...S.templates.filter(x=>!x.error).map(x=>[x.ref,x.name])],v=>now.team_template=v)),
+        field("Printer",pick(now.printer,[["",t("Do not print")],...printers.map(p=>[p,p])],v=>now.printer=v))),h("p")],
+      S.watching ? h("button.go",{onclick:tried(async()=>{await api("/api/watch",{stop:true});await refresh();draw()})},t("Stop")) : h("button.go",{onclick:start},t("Start"))),
+    h("div.log",{id:"log"},S.watch_log.map(said).join("\n")||(S.watching?t("Waiting for photos"):""))] }
+function viewFiles(){ return h("section",{},h("h2",{},t("Files")),h("div.row",{},h("button",{onclick:openFolder("out")},t("Open the folder")), printers.length ? field("Printer",pick(now.printer,[["",t("Do not print")],...printers.map(p=>[p,p])],v=>{now.printer=v;draw()})) : h("span.soft",{},t("No printers found"))),
+  S.files.length ? h("div.scroll",{},h("table",{},S.files.map(f=>h("tr",{},h("td",{},h("a",{href:link(f.path),target:"_blank",rel:"noopener"},f.path)),h("td",{},f.size>1e6?(f.size/1e6).toFixed(1)+" MB":Math.ceil(f.size/1e3)+" kB"),
+    h("td",{},now.printer&&f.path.endsWith(".pdf")?h("button",{onclick:tried(async()=>{if(confirm(`${t("Print this file on")} ${now.printer}?\n${f.path}`)){await api("/api/print",{path:f.path,printer:now.printer});say(t("Sent to the printer"))}})},t("Print")):null))))) : h("p.soft",{},t("There is nothing yet."))) }
+
+// --- templates and their editor
+let editing = null
+function viewTemplates(){ if(editing) return editor()
+  const file = h("input",{type:"file",multiple:true,accept:".png,.jpg,.jpeg,.psd,.json,.ttf",hidden:true,onchange:tried(async e=>{ for(const f of e.target.files) await api("/api/template?name="+encodeURIComponent(f.name),f,true); for(const k in thumbs) delete thumbs[k]; await refresh(); draw(); say(t("Saved")) })})
+  const edit = ref => tried(async()=>{ const r = await api("/api/template?ref="+encodeURIComponent(ref)); editing = {name:r.name,spec:r.template,at:0}; editing.spec.texts ??= []; draw() })
+  const list = own => h("div.grid",{},S.templates.filter(x=>x.own===own).map(x=>{ const img = h("img",{alt:""}); if(!x.error) thumb(img,x)
+    return h("div.tile",{},img,h("b",{},x.name),x.error?h("p.bad",{},said(x.error)):h("p.soft",{},`${x.page[0]} × ${x.page[1]} cm`),x.error?null:h("button",{onclick:edit(x.ref)},t(own?"Edit":"Copy and edit")),
+      own?h("p",{},h("button",{onclick:tried(async()=>{await api("/api/delete",{template:x.ref});delete thumbs[x.ref];await refresh();draw();say(t("Moved to the folder “removed”"))})},t("Remove template"))):null) }))
+  return [h("section",{},h("h2",{},t("Add a template")),h("p",{},t("A picture with the photo area in pure green (#00ff00), or a Photoshop file with a layer called “photo”.")),h("button.go",{onclick:()=>file.click()},t("Choose files")),file),
+    S.templates.some(x=>x.own)?h("section",{},h("h2",{},t("Yours")),list(true)):null,h("section",{},h("h2",{},t("Included")),list(false))].filter(Boolean) }
+function editor(){ const {spec} = editing, page = spec.page_mm ??= [297,420]
+  const change = () => { clearTimeout(later); later = setTimeout(tried(async()=>{ const mine = ++turn; const blob = await api("/api/preview",{spec,fields:{}}); if(mine===turn&&$("sheet")) $("sheet").replaceChildren(h("img",{alt:t("Preview"),style:"cursor:crosshair",src:URL.createObjectURL(blob),onclick:place})) }),250) }
+  const place = e => { const x = spec.texts[editing.at]; if(!x) return; const r = e.target.getBoundingClientRect(); x.x = +((e.clientX-r.left)/r.width).toFixed(3); x.y = +((e.clientY-r.top)/r.height).toFixed(3); change() }
+  const num = (label, get, set, step=.1, min=0) => field(label,h("input",{type:"number",step,min,value:get(),oninput:e=>{ if(e.target.value!==""&&+e.target.value>=min){set(+e.target.value);change()} }}))
+  const textBox = (x,i) => { const box = h("div.text"+(i===editing.at?".now":""),{onfocusin:()=>{ if(editing.at!==i){ editing.at=i; document.querySelectorAll(".text").forEach((n,j)=>n.classList.toggle("now",j===i)) } }})
+    const words = h("input",{value:x.text,oninput:e=>{x.text=e.target.value;change()}})
+    box.append(h("div.row",{},field("Text",words),field("Add",pick("",[["","…"],...["name","team","category","year","number","position","extra"].map(f=>[f,t(f)])],v=>{ if(v){x.text+=`{${v}}`;words.value=x.text;change();draw()} }))),
+      h("div.row",{},num("Size",()=>x.size??48,v=>x.size=v,1,1),field("Colour",h("input",{type:"color",value:x.color??"#000000",oninput:e=>{x.color=e.target.value;change()}})),
+        field("Align",pick(x.align??"center",["left","center","right"].map(a=>[a,t(a)]),v=>{x.align=v;change()})),
+        h("label.c",{},h("input",{type:"checkbox",checked:!!x.outline,onchange:e=>{x.outline=e.target.checked?"#000000":null;draw()}}),t("Outline")),
+        x.outline?field("Outline",h("input",{type:"color",value:x.outline,oninput:e=>{x.outline=e.target.value;change()}})):null,
+        h("button",{onclick:()=>{spec.texts.splice(i,1);editing.at=0;draw()}},t("Remove")))); return box }
+  setTimeout(change)
+  return h("div.two",{},h("div",{},h("section",{},h("button",{onclick:()=>go("templates")},"← "+t("Back")),h("p"),h("div.row",{},field("Name",h("input",{value:editing.name,oninput:e=>editing.name=e.target.value})),
+        num("Width (cm)",()=>page[0]/10,v=>page[0]=v*10,.1,1),num("Height (cm)",()=>page[1]/10,v=>page[1]=v*10,.1,1),field("Background",h("input",{type:"color",value:spec.background??"#ffffff",oninput:e=>{spec.background=e.target.value;change()}}))),
+      h("div.row",{},field("Photo",pick(spec.fit??"face",[["face",t("Around the face")],["cover",t("Fill the area")],["contain",t("Whole photo")]],v=>{spec.fit=v;draw()})),
+        (spec.fit??"face")==="face"?[num("Space above the face",()=>spec.face_above??.5,v=>spec.face_above=v),num("Space below the face",()=>spec.face_below??2,v=>spec.face_below=v)]:null),
+      h("label.c",{},h("input",{type:"checkbox",checked:!!spec.cutout,onchange:e=>{spec.cutout=e.target.checked;change()}}),t("Remove the background"))),
+    h("section",{},h("h2",{},t("Texts")),h("p.soft",{},t("Click the preview to place the text marked in blue.")),spec.texts.map(textBox),h("button",{onclick:()=>{spec.texts.push({text:"{name}",x:.5,y:.9,size:48,color:"#000000",align:"center"});editing.at=spec.texts.length-1;draw()}},t("Add a text"))),
+    h("button.go",{onclick:tried(async()=>{await api("/api/save-template",{name:editing.name,template:spec});for(const k in thumbs) delete thumbs[k];await go("templates");say(t("Saved"))})},t("Save template"))),
+    h("section.view",{},h("h2",{},t("Preview")),h("div.sheet",{id:"sheet"}))) }
+
+$("lang").value = lang; $("lang").onchange = e => { lang = e.target.value; store.set("lang",lang); for(const k in thumbs) delete thumbs[k]; draw() }
+tried(async()=>{ await refresh(); draw(); if(S.job.state==="working"||S.watching) follow() })()
+</script>
+</html>

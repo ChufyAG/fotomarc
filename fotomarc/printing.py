@@ -28,6 +28,19 @@ def print_command(pdf: Path, printer: str, platform: str = sys.platform) -> list
     return ["lp", "-d", printer, "-o", "print-scaling=none", "--", str(pdf)]
 
 
+def printers(platform: str = sys.platform) -> list[str]:
+    """The names of the installed printers; empty when they cannot be known."""
+    if platform == "win32":
+        command = ["powershell", "-NoProfile", "-Command", "Get-Printer | ForEach-Object Name"]
+    else:
+        command = ["lpstat", "-e"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [line.strip() for line in done.stdout.splitlines() if line.strip()]
+
+
 def print_pdf(pdf: Path, printer: str) -> None:
     done = subprocess.run(print_command(pdf, printer), capture_output=True, text=True, timeout=120)
     if done.returncode:
